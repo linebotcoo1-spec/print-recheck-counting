@@ -14,6 +14,11 @@ from pathlib import Path
 
 import openpyxl
 
+# Location ที่กลายเป็นเลขวันที่ของ Excel เช่น 46031 = 9 ม.ค. 2026 = "09-01"
+# ช่วงนี้คือปี 2009-2064 ส่วน Location ที่เป็นตัวเลขจริงมีไม่เกิน 3 หลัก จึงไม่ชนกัน
+EXCEL_EPOCH = datetime.datetime(1899, 12, 30)
+DATE_SERIALS = range(40000, 60000)
+
 LIB = Path(__file__).resolve().parent.parent / "api" / "_lib"
 HEAD = "// สร้างด้วย scripts/build_inventdim.py จาก InventDim.xlsx — ห้ามแก้มือ\n"
 
@@ -21,6 +26,8 @@ HEAD = "// สร้างด้วย scripts/build_inventdim.py จาก Inve
 def text(v):
     if v is None:
         return ""
+    if isinstance(v, (int, float)) and v in DATE_SERIALS:
+        v = EXCEL_EPOCH + datetime.timedelta(days=v)
     if isinstance(v, datetime.datetime):            # "09-01" ที่ Excel อ่านเป็น 9 ม.ค. (format d-mmm)
         return f"{v.day:02d}-{v.month:02d}"
     if isinstance(v, float) and v.is_integer():
