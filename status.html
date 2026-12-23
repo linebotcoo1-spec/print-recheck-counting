@@ -71,6 +71,8 @@
     .print-table .item { width: 45%; font-weight: bold; }
     .print-table .qty { text-align: right; white-space: nowrap; }
     .print-table tbody { break-inside: avoid; border-bottom: 0.5px solid #999; }   /* Item เดียวกันไม่ถูกตัดข้ามหน้า */
+    .print-table .subtotal td { font-weight: bold; background: #eee;
+                                print-color-adjust: exact; -webkit-print-color-adjust: exact; }   /* ให้สีพื้นติดตอนพิมพ์ */
     .print-table .total td { font-weight: bold; border-top: 1.2px solid #000; }
   }
 
@@ -270,23 +272,30 @@
     return (total ?? 0) + Number(onHand);
   }
 
+  function sumOnHand(locations) {
+    return locations.reduce((total, { onHand }) => addOnHand(total, onHand), null);
+  }
+
   function formatQty(qty) {
     return qty === null ? "" : qty.toLocaleString("en-US");
   }
 
   function printTable(groups) {
-    const locationCount = groups.reduce((sum, group) => sum + group.locations.length, 0);
+    const allLocations = groups.flatMap((group) => group.locations);
     return '<thead><tr><th>Item</th><th>Location</th><th class="qty">OnHand</th></tr></thead>' +
       groups.map(printGroup).join("") +
-      '<tbody class="total"><tr><td>รวม ' + groups.length + " Item</td><td>" + locationCount + " รายการ</td><td></td></tr></tbody>";
+      '<tbody class="total"><tr><td>รวม ' + groups.length + " Item</td><td>" + allLocations.length +
+      ' รายการ</td><td class="qty">' + esc(formatQty(sumOnHand(allLocations))) + "</td></tr></tbody>";
   }
 
-  // ชื่อ Item อยู่เฉพาะบรรทัดแรกของกลุ่ม
+  // ชื่อ Item อยู่เฉพาะบรรทัดแรกของกลุ่ม ปิดท้ายด้วย Sub Total ของ Item นั้น
   function printGroup({ item, locations }) {
     const rows = locations.map(({ location, onHand }, index) =>
       '<tr><td class="item">' + (index === 0 ? esc(item) : "") + "</td><td>" + esc(location) +
       '</td><td class="qty">' + esc(formatQty(onHand)) + "</td></tr>");
-    return "<tbody>" + rows.join("") + "</tbody>";
+    const subtotal = '<tr class="subtotal"><td></td><td>Sub Total</td><td class="qty">' +
+      esc(formatQty(sumOnHand(locations))) + "</td></tr>";
+    return "<tbody>" + rows.join("") + subtotal + "</tbody>";
   }
 
   // ---------- เรียก API ----------
