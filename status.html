@@ -17,14 +17,15 @@
   a { color: inherit; }
   :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
-  .toolbar { position: sticky; top: 0; z-index: 1; display: flex; gap: 16px; align-items: center;
+  .toolbar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
              padding: 12px 16px; background: #fff; border-bottom: 1px solid #bbb; font-size: 14px; }
   .back { text-decoration: none; font-weight: bold; }
   .back:hover { text-decoration: underline; }
   .message { color: var(--muted); }
-  .print-tools { margin-left: auto; display: flex; gap: 16px; align-items: center; white-space: nowrap; }
+  .print-tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; white-space: nowrap; }
   .print-tools label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
   .print-tools input { width: 18px; height: 18px; margin: 0; }
+  .print-tools select { font: inherit; padding: 6px 8px; border: 1.5px solid #000; border-radius: 4px; background: #fff; }
   .message.error { color: #b00020; font-weight: bold; }
 
   .panel { max-width: 960px; margin: 16px auto; background: #fff; padding: 20px 24px 24px;
@@ -69,6 +70,7 @@
     .toolbar, #detailStatus, .screen-table { display: none; }
     .panel { max-width: none; margin: 0; padding: 0; box-shadow: none; }
     .print-table { display: table; font-size: 11pt; }
+    .print-table caption { text-align: left; font-weight: bold; padding: 0 2mm 2mm; }
     .print-table td { padding: 1.2mm 2mm; border-bottom: 0; }
     .print-table .item { width: 45%; font-weight: bold; }
     .print-table .qty { text-align: right; white-space: nowrap; }
@@ -93,6 +95,7 @@
   <a id="back" class="back" href="./">← หน้าค้นหา / พิมพ์</a>
   <span id="message" class="message" role="status"></span>
   <div id="printTools" class="print-tools" hidden>
+    <label>สถานะ <select id="printStatus"></select></label>
     <label><input id="withOnHand" type="checkbox" checked> รวม OnHand</label>
     <button id="btnPrint" type="button">พิมพ์</button>
   </div>
@@ -130,6 +133,13 @@
 (function () {
   "use strict";
   const STATUS_TEXT = { open: "ยังไม่เสร็จ", done: "เสร็จแล้ว", empty: "ไม่มี Line" };
+
+  // ตัวเลือก "สถานะ" ตอนพิมพ์ — ตัวแรกคือค่าเริ่มต้น
+  const PRINT_FILTERS = {
+    all:     { label: "ทั้งหมด",   matches: () => true },
+    counted: { label: "นับแล้ว",   matches: (line) => line.counted },
+    open:    { label: "ยังไม่นับ", matches: (line) => !line.counted }
+  };
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -234,7 +244,9 @@
     $("lines").innerHTML = round.lines.length
       ? round.lines.map(lineRow).join("")
       : '<tr><td colspan="3" class="empty">ใบนี้ไม่มี Line</td></tr>';
-    $("printTable").innerHTML = printTable(groupByItem(round.lines));
+    $("printStatus").innerHTML = printStatusOptions(round.lines);
+    $("printStatus").onchange = () => showPrintTable(round.lines);
+    showPrintTable(round.lines);
     $("btnPrint").onclick = () => window.print();
     $("withOnHand").onchange = applyOnHandChoice;
     applyOnHandChoice();
@@ -254,12 +266,29 @@
   // ---------- ใบพิมพ์: Item ละกลุ่ม ตามด้วย Location ทุกที่ของ Item นั้น ----------
   const byText = (a, b) => a.localeCompare(b, "th", { numeric: true });
 
+  // สถานะที่ไม่มี Line เลยเลือกไม่ได้ จะได้ไม่พิมพ์ใบเปล่า ("ทั้งหมด" ต้องเลือกได้เสมอ เพราะเป็นค่าเริ่มต้น)
+  function printStatusOptions(lines) {
+    return Object.entries(PRINT_FILTERS).map(([key, { label, matches }]) => {
+      const count = lines.filter(matches).length;
+      const disabled = key !== "all" && count === 0;
+      return '<option value="' + key + '"' + (disabled ? " disabled" : "") + ">" + label + " (" + count + ")</option>";
+    }).join("");
+  }
+
+  function showPrintTable(lines) {
+    const status = $("printStatus").value;
+    const { label, matches } = PRINT_FILTERS[status];
+    // เขียนกำกับบนกระดาษเมื่อพิมพ์แค่บางสถานะ กันคนอ่านเข้าใจว่าเป็นใบเต็ม
+    const caption = status === "all" ? "" : "<caption>เฉพาะที่" + label + "</caption>";
+    $("printTable").innerHTML = caption + printTable(groupByItem(lines.filter(matches)));
+  }
+
   // ไม่ติ๊ก "รวม OnHand" = ใบพิมพ์ไม่มีคอลัมน์ OnHand, แถว Sub Total และยอดรวม
   function applyOnHandChoice() {
     $("printTable").classList.toggle("no-onhand", !$("withOnHand").checked);
   }
 
-  // พิมพ์ทุก Line ทั้งที่นับแล้วและยังไม่นับ — Item เดียวกันที่ Location ซ้ำกันแสดงครั้งเดียว โดยรวม OnHand
+  // Item เดียวกันที่ Location ซ้ำกันแสดงครั้งเดียว โดยรวม OnHand
   function groupByItem(lines) {
     const locationsByItem = new Map();
     for (const line of lines) {
