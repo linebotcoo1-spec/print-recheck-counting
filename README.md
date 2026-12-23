@@ -7,6 +7,8 @@
 | `…/` | **หน้าค้นหา** แสดงรายการล่าสุด ค้นได้ด้วย RoundId หรือคำอธิบาย กด "พิมพ์" ที่แถวไหนก็ได้ |
 | `…/?q=1N` | หน้าค้นหาพร้อมคำค้น |
 | `…/?id=RC26-00011` | **ใบพิมพ์** ของ RoundId นั้น (Power Apps เปิดแบบนี้) |
+| `…/status.html` | **หน้าสถานะ** 🟡 ยังไม่เสร็จ / 🟢 เสร็จแล้ว กดที่ใบเพื่อดู Item + Location (ดูได้อย่างเดียว) |
+| `…/status.html?id=RC26-00011` | detail ของใบนั้น |
 | `…/?demo=1` | ดูหน้าตาด้วยข้อมูลตัวอย่าง ไม่ต่อ Dataverse |
 
 ```
@@ -14,15 +16,20 @@ Power Apps ── Launch(".../?id=RC26-00011") ──► index.html ──► /a
 ผู้ใช้เปิด ".../" เอง ──► index.html ──► /api/rounds ──(secret)──► Dataverse ──► เลือกใบ ──► พิมพ์
 ```
 
-ไม่มีหน้า login ใครที่มี URL ก็เปิดได้ API จึงส่งกลับเฉพาะฟิลด์ที่ใช้พิมพ์ (RoundId, คำอธิบาย, คลัง, เวลาสร้าง และค่าสรุปจาก Lines) ฝั่งเบราว์เซอร์สั่ง query ตารางอื่นเองไม่ได้
+ไม่มีหน้า login ใครที่มี URL ก็เปิดได้ API จึงส่งกลับเฉพาะฟิลด์ที่ใช้ในหน้าเว็บ (RoundId, คำอธิบาย, คลัง, เวลาสร้าง, ค่าสรุปจาก Lines และ Item / Location / นับแล้วหรือยัง ของหน้าสถานะ) ฝั่งเบราว์เซอร์สั่ง query ตารางอื่นเองไม่ได้
 
 ## ไฟล์
 
 | ไฟล์ | หน้าที่ |
 |---|---|
 | `index.html` | หน้าเว็บ (หน้าค้นหา + ใบพิมพ์ A4) — `AUTO_PRINT` อยู่บนสุดของ `<script>` |
+| `status.html` | หน้าสถานะ + detail — แยกไฟล์จากใบพิมพ์ แก้แล้วการพิมพ์ไม่กระทบ |
 | `api/rounds.js` | `GET /api/rounds?q=` ค้นหา Recheck Round (Active, ใหม่ → เก่า, สูงสุด 50) |
 | `api/round.js` | `GET /api/round?id=` หัว Round + สรุป Lines สำหรับใบพิมพ์ |
+| `api/round-statuses.js` | `GET /api/round-statuses?q=&open=1` สถานะของแต่ละใบ (`open=1` = เฉพาะที่ยังไม่เสร็จ) |
+| `api/round-lines.js` | `GET /api/round-lines?id=` Item + Location + นับแล้วหรือยัง ของทุก Line ในใบ |
+| `api/_lib/round-status.js` | กติกาสถานะ: มี Line ที่ `IsCounted` ไม่ใช่ Yes แม้แต่ Line เดียว = ยังไม่เสร็จ |
+| `api/_lib/locations.js` | หา Location จาก inventDimId (ของหน้าสถานะ) |
 | `api/_lib/config.js` | **ชื่อตาราง/คอลัมน์** ของ Rounds และ Lines (ไม่มี secret) |
 | `api/_lib/dataverse.js` | ขอ token (client credentials) + เรียก Dataverse Web API |
 | `lib/qrcode.js` | QR Code generator |

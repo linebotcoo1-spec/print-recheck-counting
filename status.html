@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>สถานะใบ Recheck</title>
+<!-- หน้านี้แยกไฟล์จาก index.html โดยตั้งใจ: แก้หน้านี้แล้วใบพิมพ์ไม่กระทบ -->
+<style>
+  :root {
+    --ink:#000; --muted:#555; --desk:#d9d9d9; --hair:#ccc; --focus:#4a7bd0;
+    --open-bg:#ffd84d; --open-row:#fff6d1;      /* เหลือง = ยังไม่เสร็จ */
+    --done-bg:#2e9e5b; --done-row:#e6f5ec;      /* เขียว = เสร็จแล้ว */
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--desk); color: var(--ink); font-family: Tahoma, 'Leelawadee UI', sans-serif; }
+  [hidden] { display: none !important; }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  .toolbar { position: sticky; top: 0; z-index: 1; display: flex; gap: 16px; align-items: center;
+             padding: 12px 16px; background: #fff; border-bottom: 1px solid #bbb; font-size: 14px; }
+  .back { text-decoration: none; font-weight: bold; }
+  .back:hover { text-decoration: underline; }
+  .message { color: var(--muted); }
+  .message.error { color: #b00020; font-weight: bold; }
+
+  .panel { max-width: 960px; margin: 16px auto; background: #fff; padding: 20px 24px 24px;
+           box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+  h1 { font-size: 20px; margin: 0 0 14px; }
+  .search { display: flex; gap: 8px; }
+  .search input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px;
+                  border: 1.5px solid #000; border-radius: 4px; }
+  button { font: inherit; font-weight: bold; padding: 8px 18px; cursor: pointer;
+           background: #000; color: #fff; border: 0; border-radius: 4px; }
+  .only-open { display: inline-flex; gap: 8px; align-items: center; padding: 8px 0; margin-top: 6px;
+               font-size: 14px; cursor: pointer; }
+  .only-open input { width: 18px; height: 18px; margin: 0; }
+  .hint { font-size: 13px; color: var(--muted); margin: 4px 0 12px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 13px; padding: 8px; border-bottom: 1.5px solid #000; }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--hair); vertical-align: top; overflow-wrap: anywhere; }
+  #rounds tr:hover td { background: #f2f2f2; }
+  .nowrap { white-space: nowrap; }
+  .empty { padding: 24px 8px; color: var(--muted); text-align: center; }
+
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; white-space: nowrap; }
+  .badge.open  { background: var(--open-bg); color: #000; }
+  .badge.done  { background: var(--done-bg); color: #fff; }
+  .badge.empty { padding: 3px 0; font-weight: normal; }
+  .count { color: var(--muted); font-size: 13px; white-space: nowrap; margin-left: 6px; }
+
+  .detail-desc { margin: -8px 0 10px; }
+  #lines tr.open td { background: var(--open-row); }
+  #lines tr.done td { background: var(--done-row); }
+
+  @media (max-width: 640px) {
+    .panel { margin: 0; padding: 16px; box-shadow: none; }
+    .rounds-table thead { display: none; }
+    .rounds-table tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--hair); }
+    .rounds-table td { display: block; border: 0; padding: 2px 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <a id="back" class="back" href="./">← หน้าค้นหา / พิมพ์</a>
+  <span id="message" class="message" role="status"></span>
+</div>
+
+<!-- ===================== รายการใบ ===================== -->
+<main id="listView" class="panel" hidden>
+  <h1>สถานะใบ Recheck</h1>
+  <form id="searchForm" class="search" role="search">
+    <input id="q" type="search" autocomplete="off" maxlength="100"
+           placeholder="RoundId หรือคำอธิบาย" aria-label="ค้นหาด้วย RoundId หรือคำอธิบาย">
+    <button type="submit">ค้นหา</button>
+  </form>
+  <label class="only-open"><input id="onlyOpen" type="checkbox"> เฉพาะที่ยังไม่เสร็จ</label>
+  <p id="hint" class="hint"></p>
+  <table class="rounds-table">
+    <thead><tr><th>RoundId</th><th>สถานะ</th><th>เวลาสร้าง</th><th>คำอธิบาย</th></tr></thead>
+    <tbody id="rounds"></tbody>
+  </table>
+</main>
+
+<!-- ===================== Detail ของใบ ===================== -->
+<main id="detailView" class="panel" hidden>
+  <h1 id="detailTitle"></h1>
+  <p id="detailDesc" class="detail-desc"></p>
+  <p id="detailStatus"></p>
+  <table>
+    <thead><tr><th>Item</th><th>Location</th><th>สถานะ</th></tr></thead>
+    <tbody id="lines"></tbody>
+  </table>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  const STATUS_TEXT = { open: "ยังไม่เสร็จ", done: "เสร็จแล้ว", empty: "ไม่มี Line" };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const formatDate = (v) => v ? new Date(v).toLocaleString("en-GB", {
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false
+  }).replace(",", "") : "";
+
+  const params = new URLSearchParams(location.search);
+  const isDemo = params.get("demo") === "1";
+  const roundId = (params.get("id") || "").trim();
+
+  function start() {
+    if (roundId) return run(showDetail);
+    $("listView").hidden = false;
+    $("q").value = params.get("q") || "";
+    $("onlyOpen").checked = params.get("open") === "1";
+    $("searchForm").onsubmit = (event) => { event.preventDefault(); run(showList); };
+    $("onlyOpen").onchange = () => run(showList);
+    run(showList);
+  }
+
+  async function run(show) {
+    setMessage("กำลังดึงข้อมูล…");
+    try {
+      await show();
+    } catch (e) {
+      console.error(e);
+      setMessage(e.message || String(e), true);
+    }
+  }
+
+  function setMessage(text, isError) {
+    $("message").textContent = text;
+    $("message").className = "message" + (isError ? " error" : "");
+  }
+
+  // ลิงก์ในหน้านี้ — พกคำค้นและตัวกรองไปด้วย กดกลับจาก detail แล้วได้รายการเดิม
+  function pageUrl({ q, open, id }) {
+    const p = new URLSearchParams();
+    if (isDemo) p.set("demo", "1");
+    if (q) p.set("q", q);
+    if (open) p.set("open", "1");
+    if (id) p.set("id", id);
+    const query = p.toString();
+    return "status.html" + (query ? "?" + query : "");
+  }
+
+  // ---------- รายการใบ ----------
+  let latestSearch = 0;
+
+  async function showList() {
+    const q = $("q").value.trim();
+    const open = $("onlyOpen").checked;
+    const thisSearch = ++latestSearch;
+    history.replaceState(null, "", pageUrl({ q, open }));
+    $("rounds").innerHTML = "";
+    $("hint").textContent = "";
+
+    const { rows, top } = isDemo ? demoStatuses(q, open) : await fetchStatuses(q, open);
+    if (thisSearch !== latestSearch) return;      // มีการค้นใหม่กว่านี้แล้ว ทิ้งผลเก่า
+
+    $("rounds").innerHTML = rows.length
+      ? rows.map((r) => roundRow(r, pageUrl({ q, open, id: r.roundId }))).join("")
+      : '<tr><td colspan="4" class="empty">ไม่พบรายการ</td></tr>';
+    $("hint").textContent = rows.length + " รายการ — กดที่ RoundId เพื่อดู Item และ Location" +
+      (rows.length >= top ? " (แสดง " + top + " รายการล่าสุด)" : "");
+    setMessage(isDemo ? "ข้อมูลตัวอย่าง" : "อัปเดต " + formatDate(new Date()));
+  }
+
+  function roundRow(r, url) {
+    return "<tr>" +
+      '<td class="nowrap"><a href="' + esc(url) + '"><b>' + esc(r.roundId) + "</b></a></td>" +
+      "<td>" + statusBadge(r) + "</td>" +
+      '<td class="nowrap">' + esc(formatDate(r.createdOn)) + "</td>" +
+      "<td>" + esc(r.description) + "</td>" +
+      "</tr>";
+  }
+
+  function statusBadge({ status, openLines, totalLines }) {
+    const count = {
+      open:  "ค้าง " + openLines + " / " + totalLines,
+      done:  totalLines + " Line",
+      empty: ""
+    }[status];
+    return '<span class="badge ' + status + '">' + STATUS_TEXT[status] + "</span>" +
+           '<span class="count">' + count + "</span>";
+  }
+
+  // ---------- Detail ----------
+  async function showDetail() {
+    $("back").href = pageUrl({ q: params.get("q"), open: params.get("open") === "1" });
+    $("back").textContent = "← สถานะทุกใบ";
+
+    const round = isDemo ? demoDetail(roundId) : await callApi("api/round-lines", { id: roundId });
+
+    document.title = "สถานะ " + round.roundId;
+    $("detailTitle").textContent = round.roundId;
+    $("detailDesc").textContent = round.description;
+    $("detailDesc").hidden = !round.description;
+    $("detailStatus").innerHTML = statusBadge(round);
+    $("lines").innerHTML = round.lines.length
+      ? round.lines.map(lineRow).join("")
+      : '<tr><td colspan="3" class="empty">ใบนี้ไม่มี Line</td></tr>';
+    $("detailView").hidden = false;
+    setMessage(isDemo ? "ข้อมูลตัวอย่าง" : "อัปเดต " + formatDate(new Date()));
+  }
+
+  function lineRow(line) {
+    return '<tr class="' + (line.counted ? "done" : "open") + '">' +
+      "<td>" + esc(line.item || "(ไม่มีรหัส Item)") + "</td>" +
+      "<td>" + esc(line.location || "ไม่พบ Location") + "</td>" +
+      '<td class="nowrap">' + (line.counted ? "นับแล้ว" : "ยังไม่นับ") + "</td>" +
+      "</tr>";
+  }
+
+  // ---------- เรียก API ----------
+  function fetchStatuses(q, open) {
+    return callApi("api/round-statuses", { ...(q && { q }), ...(open && { open: "1" }) });
+  }
+
+  async function callApi(path, query) {
+    const res = await fetch(path + "?" + new URLSearchParams(query), { headers: { Accept: "application/json" } });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data) return data;
+    // error จากโค้ดเรา = ข้อความ, error จาก Vercel เอง = { code, message }
+    const err = data && data.error;
+    const detail = typeof err === "string" ? err : err && err.message;
+    throw new Error("เรียก API ไม่สำเร็จ (" + res.status + ")" + (detail ? " — " + detail : ""));
+  }
+
+  // ---------- ข้อมูลตัวอย่าง (?demo=1) ----------
+  function demoRounds() {
+    const line = (item, location, counted) => ({ item, location, counted });
+    return [
+      { roundId: "RC26-00011", createdOn: "2026-10-06T02:05:00Z", description: "Recheck DOKURO วาล์ว ส่วนต่างเกิน 5%", status: "open",
+        lines: [line("DEMO-1001", "1N-3-20", false), line("DEMO-1002", "1N-4-18", false), line("DEMO-1003", "", false),
+                line("DEMO-1004", "1O-3-01", true), line("DEMO-1005", "1P-3-11", true)] },
+      { roundId: "RC26-00010", createdOn: "2026-10-05T08:40:00Z", description: "Recheck โซน 1N หลังย้ายชั้นวาง", status: "done",
+        lines: [line("DEMO-2001", "1N-4-19", true), line("DEMO-2002", "1N-4-20", true)] },
+      { roundId: "RC26-00009", createdOn: "2026-10-04T03:15:00Z", description: "", status: "empty", lines: [] }
+    ].map((r) => ({ ...r, totalLines: r.lines.length, openLines: r.lines.filter((l) => !l.counted).length }));
+  }
+  function demoStatuses(q, open) {
+    const text = q.toLowerCase();
+    const rows = demoRounds().filter((r) =>
+      (r.roundId + "\n" + r.description).toLowerCase().includes(text) && (!open || r.status === "open"));
+    return { top: 50, rows };
+  }
+  function demoDetail(id) {
+    const round = demoRounds().find((r) => r.roundId === id);
+    if (!round) throw new Error("ไม่พบ RoundId: " + id);
+    return round;
+  }
+
+  start();     // อยู่ท้ายสุด เพื่อให้ตัวแปรทุกตัวข้างบนพร้อมใช้ก่อน
+})();
+</script>
+</body>
+</html>
