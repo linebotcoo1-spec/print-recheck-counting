@@ -55,7 +55,7 @@
   #lines tr.open td { background: var(--open-row); }
   #lines tr.done td { background: var(--done-row); }
 
-  /* ---------- ใบพิมพ์ Item → Location (เห็นเฉพาะตอนพิมพ์) ---------- */
+  /* ---------- ใบพิมพ์ Item → Location + OnHand (เห็นเฉพาะตอนพิมพ์) ---------- */
   .print-table { display: none; }
 
   @media print {
@@ -69,6 +69,7 @@
     .print-table { display: table; font-size: 11pt; }
     .print-table td { padding: 1.2mm 2mm; border-bottom: 0; }
     .print-table .item { width: 45%; font-weight: bold; }
+    .print-table .qty { text-align: right; white-space: nowrap; }
     .print-table tbody { break-inside: avoid; border-bottom: 0.5px solid #999; }   /* Item เดียวกันไม่ถูกตัดข้ามหน้า */
     .print-table .total td { font-weight: bold; border-top: 1.2px solid #000; }
   }
@@ -243,30 +244,48 @@
   // ---------- ใบพิมพ์: Item ละกลุ่ม ตามด้วย Location ทุกที่ของ Item นั้น ----------
   const byText = (a, b) => a.localeCompare(b, "th", { numeric: true });
 
-  // พิมพ์ทุก Line ทั้งที่นับแล้วและยังไม่นับ — Item เดียวกันที่ Location ซ้ำกันแสดงครั้งเดียว
+  // พิมพ์ทุก Line ทั้งที่นับแล้วและยังไม่นับ — Item เดียวกันที่ Location ซ้ำกันแสดงครั้งเดียว โดยรวม OnHand
   function groupByItem(lines) {
     const locationsByItem = new Map();
     for (const line of lines) {
       const item = line.item || "(ไม่มีรหัส Item)";
-      if (!locationsByItem.has(item)) locationsByItem.set(item, new Set());
-      locationsByItem.get(item).add(line.location || "ไม่พบ Location");
+      if (!locationsByItem.has(item)) locationsByItem.set(item, new Map());
+      const onHandByLocation = locationsByItem.get(item);
+      const location = line.location || "ไม่พบ Location";
+      onHandByLocation.set(location, addOnHand(onHandByLocation.get(location), line.onHand));
     }
     return [...locationsByItem]
-      .map(([item, locations]) => ({ item, locations: [...locations].sort(byText) }))
+      .map(([item, onHandByLocation]) => ({
+        item,
+        locations: [...onHandByLocation]
+          .map(([location, onHand]) => ({ location, onHand }))
+          .sort((a, b) => byText(a.location, b.location))
+      }))
       .sort((a, b) => byText(a.item, b.item));
+  }
+
+  // ไม่มีข้อมูล OnHand ต้องเว้นว่างไว้ ไม่ใช่นับเป็น 0
+  function addOnHand(total, onHand) {
+    if (onHand === null) return total ?? null;
+    return (total ?? 0) + Number(onHand);
+  }
+
+  function formatQty(qty) {
+    return qty === null ? "" : qty.toLocaleString("en-US");
   }
 
   function printTable(groups) {
     const locationCount = groups.reduce((sum, group) => sum + group.locations.length, 0);
-    return "<thead><tr><th>Item</th><th>Location</th></tr></thead>" +
+    return '<thead><tr><th>Item</th><th>Location</th><th class="qty">OnHand</th></tr></thead>' +
       groups.map(printGroup).join("") +
-      '<tbody class="total"><tr><td>รวม ' + groups.length + " Item</td><td>" + locationCount + " รายการ</td></tr></tbody>";
+      '<tbody class="total"><tr><td>รวม ' + groups.length + " Item</td><td>" + locationCount + " รายการ</td><td></td></tr></tbody>";
   }
 
   // ชื่อ Item อยู่เฉพาะบรรทัดแรกของกลุ่ม
   function printGroup({ item, locations }) {
-    const rows = locations.map((location, index) =>
-      '<tr><td class="item">' + (index === 0 ? esc(item) : "") + "</td><td>" + esc(location) + "</td></tr>");
+    const rows = locations.map(({ location, onHand }, index) =>
+      '<tr><td class="item">' + (index === 0 ? esc(item) : "") + "</td><td>" + esc(location) +
+      '</td><td class="qty">' + esc(formatQty(onHand)) + "</td></tr>");
     return "<tbody>" + rows.join("") + "</tbody>";
   }
 
@@ -287,10 +306,10 @@
 
   // ---------- ข้อมูลตัวอย่าง (?demo=1) ----------
   function demoRounds() {
-    const line = (item, location, counted) => ({ item, location, counted });
+    const line = (item, location, counted, onHand = 12) => ({ item, location, counted, onHand });
     return [
       { roundId: "RC26-00011", createdOn: "2026-10-06T02:05:00Z", description: "Recheck DOKURO วาล์ว ส่วนต่างเกิน 5%", status: "open",
-        lines: [line("DEMO-1001", "1N-3-20", false), line("DEMO-1001", "1N-10-02", false), line("DEMO-1002", "1N-4-18", false), line("DEMO-1003", "", false),
+        lines: [line("DEMO-1001", "1N-3-20", false), line("DEMO-1001", "1N-10-02", false, 1250), line("DEMO-1002", "1N-4-18", false), line("DEMO-1003", "", false, null),
                 line("DEMO-1004", "1O-3-01", true), line("DEMO-1005", "1P-3-11", true)] },
       { roundId: "RC26-00010", createdOn: "2026-10-05T08:40:00Z", description: "Recheck โซน 1N หลังย้ายชั้นวาง", status: "done",
         lines: [line("DEMO-2001", "1N-4-19", true), line("DEMO-2002", "1N-4-20", true)] },

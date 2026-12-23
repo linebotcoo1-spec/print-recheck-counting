@@ -30,10 +30,11 @@ export const LINES = {
   //   RoundId บน Lines เป็น Lookup  :  "_crb2f_roundid_value eq {guid}"
   FILTER: "crb2f_roundid eq '{id}'",
   INVENTDIM: "crb2f_inventdimids",      // คอลัมน์ inventDimId บน Lines
-  // 3 คอลัมน์นี้ใช้เฉพาะหน้าสถานะ (status.html) — ใบพิมพ์ไม่ได้ใช้
+  // 4 คอลัมน์นี้ใช้เฉพาะหน้าสถานะ (status.html) — ใบพิมพ์ไม่ได้ใช้
   ROUND_ID:   "crb2f_roundid",          // RoundId (ข้อความ)
   ITEM:       "crb2f_itemnumber",       // รหัส Item
   IS_COUNTED: "crb2f_iscounted",        // นับแล้วหรือยัง (Yes/No)
+  ON_HAND:    "crb2f_expectedqty",      // OnHand (จำนวนที่ควรมี)
   // คลังที่ใบพิมพ์แสดงแค่รายการ Location ที่ต้องไป (ไม่แบ่ง Zone) — คลังอื่นแสดงตาราง Zone → Location
   LOCATION_ONLY: ["HO"],
   COLUMNS: {                            // ไม่บังคับ — เว้น "" ถ้าไม่มี

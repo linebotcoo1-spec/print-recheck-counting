@@ -8,7 +8,7 @@
 | `…/?q=1N` | หน้าค้นหาพร้อมคำค้น |
 | `…/?id=RC26-00011` | **ใบพิมพ์** ของ RoundId นั้น (Power Apps เปิดแบบนี้) |
 | `…/status.html` | **หน้าสถานะ** 🟡 ยังไม่เสร็จ / 🟢 เสร็จแล้ว กดที่ใบเพื่อดู Item + Location (ดูได้อย่างเดียว) |
-| `…/status.html?id=RC26-00011` | detail ของใบนั้น กด "พิมพ์" ได้ใบแบบ Item → Location (จัดกลุ่มตาม Item) |
+| `…/status.html?id=RC26-00011` | detail ของใบนั้น กด "พิมพ์" ได้ใบแบบ Item → Location + OnHand (จัดกลุ่มตาม Item) |
 | `…/?demo=1` | ดูหน้าตาด้วยข้อมูลตัวอย่าง ไม่ต่อ Dataverse |
 
 ```
@@ -16,7 +16,7 @@ Power Apps ── Launch(".../?id=RC26-00011") ──► index.html ──► /a
 ผู้ใช้เปิด ".../" เอง ──► index.html ──► /api/rounds ──(secret)──► Dataverse ──► เลือกใบ ──► พิมพ์
 ```
 
-ไม่มีหน้า login ใครที่มี URL ก็เปิดได้ API จึงส่งกลับเฉพาะฟิลด์ที่ใช้ในหน้าเว็บ (RoundId, คำอธิบาย, คลัง, เวลาสร้าง, ค่าสรุปจาก Lines และ Item / Location / นับแล้วหรือยัง ของหน้าสถานะ) ฝั่งเบราว์เซอร์สั่ง query ตารางอื่นเองไม่ได้
+ไม่มีหน้า login ใครที่มี URL ก็เปิดได้ API จึงส่งกลับเฉพาะฟิลด์ที่ใช้ในหน้าเว็บ (RoundId, คำอธิบาย, คลัง, เวลาสร้าง, ค่าสรุปจาก Lines และ Item / Location / OnHand / นับแล้วหรือยัง ของหน้าสถานะ) ฝั่งเบราว์เซอร์สั่ง query ตารางอื่นเองไม่ได้
 
 ## ไฟล์
 
@@ -27,7 +27,7 @@ Power Apps ── Launch(".../?id=RC26-00011") ──► index.html ──► /a
 | `api/rounds.js` | `GET /api/rounds?q=` ค้นหา Recheck Round (Active, ใหม่ → เก่า, สูงสุด 50) |
 | `api/round.js` | `GET /api/round?id=` หัว Round + สรุป Lines สำหรับใบพิมพ์ |
 | `api/round-statuses.js` | `GET /api/round-statuses?q=&open=1` สถานะของแต่ละใบ (`open=1` = เฉพาะที่ยังไม่เสร็จ) |
-| `api/round-lines.js` | `GET /api/round-lines?id=` Item + Location + นับแล้วหรือยัง ของทุก Line ในใบ |
+| `api/round-lines.js` | `GET /api/round-lines?id=` Item + Location + OnHand + นับแล้วหรือยัง ของทุก Line ในใบ |
 | `api/_lib/round-status.js` | กติกาสถานะ: มี Line ที่ `IsCounted` ไม่ใช่ Yes แม้แต่ Line เดียว = ยังไม่เสร็จ |
 | `api/_lib/locations.js` | หา Location จาก inventDimId (ของหน้าสถานะ) |
 | `api/_lib/config.js` | **ชื่อตาราง/คอลัมน์** ของ Rounds และ Lines (ไม่มี secret) |

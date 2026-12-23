@@ -1,4 +1,4 @@
-// GET /api/round-lines?id=RC26-00011  →  Item + Location ของทุก Line ในใบ (ที่ยังไม่นับขึ้นก่อน)
+// GET /api/round-lines?id=RC26-00011  →  Item + Location + OnHand ของทุก Line ในใบ (ที่ยังไม่นับขึ้นก่อน)
 import { LINES as L, ROUNDS as R } from "./_lib/config.js";
 import { HttpError, dvGet, dvGetAll, handle, odataStr, param, shown } from "./_lib/dataverse.js";
 import { locationFinder } from "./_lib/locations.js";
@@ -20,6 +20,7 @@ export default handle(async (query) => {
   const lines = rows.map((r) => ({
     item:     String(shown(r, L.ITEM) ?? ""),
     location: findLocation(shown(r, L.INVENTDIM)),
+    onHand:   r[L.ON_HAND] ?? null,             // null = ไม่มีข้อมูล (ต่างจาก 0)
     counted:  r[L.IS_COUNTED] === true          // ค่าว่างถือว่ายังไม่นับ
   }));
   lines.sort((a, b) =>
@@ -45,6 +46,6 @@ async function findRound(id) {
 
 function findLines(id) {
   const filter = `${L.ROUND_ID} eq '${odataStr(id)}'`;
-  return dvGetAll(L.TABLE + "?$select=" + [L.ITEM, L.INVENTDIM, L.IS_COUNTED].join(",") +
+  return dvGetAll(L.TABLE + "?$select=" + [L.ITEM, L.INVENTDIM, L.IS_COUNTED, L.ON_HAND].join(",") +
                   "&$filter=" + encodeURIComponent(filter));
 }
