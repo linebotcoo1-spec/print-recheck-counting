@@ -22,6 +22,7 @@
   .back { text-decoration: none; font-weight: bold; }
   .back:hover { text-decoration: underline; }
   .message { color: var(--muted); }
+  .print-button { margin-left: auto; }
   .message.error { color: #b00020; font-weight: bold; }
 
   .panel { max-width: 960px; margin: 16px auto; background: #fff; padding: 20px 24px 24px;
@@ -54,7 +55,25 @@
   #lines tr.open td { background: var(--open-row); }
   #lines tr.done td { background: var(--done-row); }
 
-  @media (max-width: 640px) {
+  /* ---------- ใบพิมพ์ Item → Location (เห็นเฉพาะตอนพิมพ์) ---------- */
+  .print-table { display: none; }
+
+  @media print {
+    @page {
+      size: A4; margin: 10mm;
+      @bottom-right { content: "หน้า " counter(page) " / " counter(pages); font: 7.5pt Tahoma, sans-serif; }
+    }
+    body { background: #fff; }
+    .toolbar, #detailStatus, .screen-table { display: none; }
+    .panel { max-width: none; margin: 0; padding: 0; box-shadow: none; }
+    .print-table { display: table; font-size: 11pt; }
+    .print-table td { padding: 1.2mm 2mm; border-bottom: 0; }
+    .print-table .item { width: 45%; font-weight: bold; }
+    .print-table tbody { break-inside: avoid; border-bottom: 0.5px solid #999; }   /* Item เดียวกันไม่ถูกตัดข้ามหน้า */
+    .print-table .total td { font-weight: bold; border-top: 1.2px solid #000; }
+  }
+
+  @media screen and (max-width: 640px) {
     .panel { margin: 0; padding: 16px; box-shadow: none; }
     .rounds-table thead { display: none; }
     .rounds-table tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--hair); }
@@ -67,6 +86,7 @@
 <div class="toolbar">
   <a id="back" class="back" href="./">← หน้าค้นหา / พิมพ์</a>
   <span id="message" class="message" role="status"></span>
+  <button id="btnPrint" class="print-button" type="button" hidden>พิมพ์</button>
 </div>
 
 <!-- ===================== รายการใบ ===================== -->
@@ -90,10 +110,11 @@
   <h1 id="detailTitle"></h1>
   <p id="detailDesc" class="detail-desc"></p>
   <p id="detailStatus"></p>
-  <table>
+  <table class="screen-table">
     <thead><tr><th>Item</th><th>Location</th><th>สถานะ</th></tr></thead>
     <tbody id="lines"></tbody>
   </table>
+  <table id="printTable" class="print-table"></table>
 </main>
 
 <script>
@@ -204,6 +225,9 @@
     $("lines").innerHTML = round.lines.length
       ? round.lines.map(lineRow).join("")
       : '<tr><td colspan="3" class="empty">ใบนี้ไม่มี Line</td></tr>';
+    $("printTable").innerHTML = printTable(groupByItem(round.lines));
+    $("btnPrint").onclick = () => window.print();
+    $("btnPrint").hidden = !round.lines.length;
     $("detailView").hidden = false;
     setMessage(isDemo ? "ข้อมูลตัวอย่าง" : "อัปเดต " + formatDate(new Date()));
   }
@@ -214,6 +238,36 @@
       "<td>" + esc(line.location || "ไม่พบ Location") + "</td>" +
       '<td class="nowrap">' + (line.counted ? "นับแล้ว" : "ยังไม่นับ") + "</td>" +
       "</tr>";
+  }
+
+  // ---------- ใบพิมพ์: Item ละกลุ่ม ตามด้วย Location ทุกที่ของ Item นั้น ----------
+  const byText = (a, b) => a.localeCompare(b, "th", { numeric: true });
+
+  // พิมพ์ทุก Line ทั้งที่นับแล้วและยังไม่นับ — Item เดียวกันที่ Location ซ้ำกันแสดงครั้งเดียว
+  function groupByItem(lines) {
+    const locationsByItem = new Map();
+    for (const line of lines) {
+      const item = line.item || "(ไม่มีรหัส Item)";
+      if (!locationsByItem.has(item)) locationsByItem.set(item, new Set());
+      locationsByItem.get(item).add(line.location || "ไม่พบ Location");
+    }
+    return [...locationsByItem]
+      .map(([item, locations]) => ({ item, locations: [...locations].sort(byText) }))
+      .sort((a, b) => byText(a.item, b.item));
+  }
+
+  function printTable(groups) {
+    const locationCount = groups.reduce((sum, group) => sum + group.locations.length, 0);
+    return "<thead><tr><th>Item</th><th>Location</th></tr></thead>" +
+      groups.map(printGroup).join("") +
+      '<tbody class="total"><tr><td>รวม ' + groups.length + " Item</td><td>" + locationCount + " รายการ</td></tr></tbody>";
+  }
+
+  // ชื่อ Item อยู่เฉพาะบรรทัดแรกของกลุ่ม
+  function printGroup({ item, locations }) {
+    const rows = locations.map((location, index) =>
+      '<tr><td class="item">' + (index === 0 ? esc(item) : "") + "</td><td>" + esc(location) + "</td></tr>");
+    return "<tbody>" + rows.join("") + "</tbody>";
   }
 
   // ---------- เรียก API ----------
@@ -236,7 +290,7 @@
     const line = (item, location, counted) => ({ item, location, counted });
     return [
       { roundId: "RC26-00011", createdOn: "2026-10-06T02:05:00Z", description: "Recheck DOKURO วาล์ว ส่วนต่างเกิน 5%", status: "open",
-        lines: [line("DEMO-1001", "1N-3-20", false), line("DEMO-1002", "1N-4-18", false), line("DEMO-1003", "", false),
+        lines: [line("DEMO-1001", "1N-3-20", false), line("DEMO-1001", "1N-10-02", false), line("DEMO-1002", "1N-4-18", false), line("DEMO-1003", "", false),
                 line("DEMO-1004", "1O-3-01", true), line("DEMO-1005", "1P-3-11", true)] },
       { roundId: "RC26-00010", createdOn: "2026-10-05T08:40:00Z", description: "Recheck โซน 1N หลังย้ายชั้นวาง", status: "done",
         lines: [line("DEMO-2001", "1N-4-19", true), line("DEMO-2002", "1N-4-20", true)] },
