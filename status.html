@@ -22,7 +22,9 @@
   .back { text-decoration: none; font-weight: bold; }
   .back:hover { text-decoration: underline; }
   .message { color: var(--muted); }
-  .print-button { margin-left: auto; }
+  .print-tools { margin-left: auto; display: flex; gap: 16px; align-items: center; white-space: nowrap; }
+  .print-tools label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+  .print-tools input { width: 18px; height: 18px; margin: 0; }
   .message.error { color: #b00020; font-weight: bold; }
 
   .panel { max-width: 960px; margin: 16px auto; background: #fff; padding: 20px 24px 24px;
@@ -73,6 +75,7 @@
     .print-table tbody { break-inside: avoid; border-bottom: 0.5px solid #999; }   /* Item เดียวกันไม่ถูกตัดข้ามหน้า */
     .print-table .subtotal td { font-weight: bold; background: #eee;
                                 print-color-adjust: exact; -webkit-print-color-adjust: exact; }   /* ให้สีพื้นติดตอนพิมพ์ */
+    .print-table.no-onhand .qty, .print-table.no-onhand .subtotal { display: none; }
     .print-table .total td { font-weight: bold; border-top: 1.2px solid #000; }
   }
 
@@ -89,7 +92,10 @@
 <div class="toolbar">
   <a id="back" class="back" href="./">← หน้าค้นหา / พิมพ์</a>
   <span id="message" class="message" role="status"></span>
-  <button id="btnPrint" class="print-button" type="button" hidden>พิมพ์</button>
+  <div id="printTools" class="print-tools" hidden>
+    <label><input id="withOnHand" type="checkbox" checked> รวม OnHand</label>
+    <button id="btnPrint" type="button">พิมพ์</button>
+  </div>
 </div>
 
 <!-- ===================== รายการใบ ===================== -->
@@ -230,7 +236,9 @@
       : '<tr><td colspan="3" class="empty">ใบนี้ไม่มี Line</td></tr>';
     $("printTable").innerHTML = printTable(groupByItem(round.lines));
     $("btnPrint").onclick = () => window.print();
-    $("btnPrint").hidden = !round.lines.length;
+    $("withOnHand").onchange = applyOnHandChoice;
+    applyOnHandChoice();
+    $("printTools").hidden = !round.lines.length;
     $("detailView").hidden = false;
     setMessage(isDemo ? "ข้อมูลตัวอย่าง" : "อัปเดต " + formatDate(new Date()));
   }
@@ -245,6 +253,11 @@
 
   // ---------- ใบพิมพ์: Item ละกลุ่ม ตามด้วย Location ทุกที่ของ Item นั้น ----------
   const byText = (a, b) => a.localeCompare(b, "th", { numeric: true });
+
+  // ไม่ติ๊ก "รวม OnHand" = ใบพิมพ์ไม่มีคอลัมน์ OnHand, แถว Sub Total และยอดรวม
+  function applyOnHandChoice() {
+    $("printTable").classList.toggle("no-onhand", !$("withOnHand").checked);
+  }
 
   // พิมพ์ทุก Line ทั้งที่นับแล้วและยังไม่นับ — Item เดียวกันที่ Location ซ้ำกันแสดงครั้งเดียว โดยรวม OnHand
   function groupByItem(lines) {

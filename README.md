@@ -8,7 +8,7 @@
 | `…/?q=1N` | หน้าค้นหาพร้อมคำค้น |
 | `…/?id=RC26-00011` | **ใบพิมพ์** ของ RoundId นั้น (Power Apps เปิดแบบนี้) |
 | `…/status.html` | **หน้าสถานะ** 🟡 ยังไม่เสร็จ / 🟢 เสร็จแล้ว กดที่ใบเพื่อดู Item + Location (ดูได้อย่างเดียว) |
-| `…/status.html?id=RC26-00011` | detail ของใบนั้น กด "พิมพ์" ได้ใบแบบ Item → Location + OnHand (จัดกลุ่มตาม Item) |
+| `…/status.html?id=RC26-00011` | detail ของใบนั้น กด "พิมพ์" ได้ใบแบบ Item → Location (จัดกลุ่มตาม Item) ติ๊ก "รวม OnHand" เพื่อให้มี OnHand และ Sub Total |
 | `…/?demo=1` | ดูหน้าตาด้วยข้อมูลตัวอย่าง ไม่ต่อ Dataverse |
 
 ```
