@@ -35,7 +35,9 @@
   .search input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px;
                   border: 1.5px solid #000; border-radius: 4px; }
   button { font: inherit; font-weight: bold; padding: 8px 18px; cursor: pointer;
-           background: #000; color: #fff; border: 0; border-radius: 4px; }
+           background: #000; color: #fff; border: 1.5px solid #000; border-radius: 4px; }
+  button.secondary { background: #fff; color: #000; }
+  button:disabled { opacity: .4; cursor: default; }
   .only-open { display: inline-flex; gap: 8px; align-items: center; padding: 8px 0; margin-top: 6px;
                font-size: 14px; cursor: pointer; }
   .only-open input { width: 18px; height: 18px; margin: 0; }
@@ -83,6 +85,8 @@
 
   @media screen and (max-width: 640px) {
     .panel { margin: 0; padding: 16px; box-shadow: none; }
+    .search { flex-wrap: wrap; }
+    .search input { flex-basis: 100%; }         /* จอแคบ: ช่องค้นหาเต็มแถว ปุ่มอยู่แถวถัดไป */
     .rounds-table thead { display: none; }
     .rounds-table tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--hair); }
     .rounds-table td { display: block; border: 0; padding: 2px 8px; }
@@ -97,6 +101,7 @@
   <div id="printTools" class="print-tools" hidden>
     <label>สถานะ <select id="printStatus"></select></label>
     <label><input id="withOnHand" type="checkbox" checked> รวม OnHand</label>
+    <button id="btnExportLines" class="secondary" type="button">Export CSV</button>
     <button id="btnPrint" type="button">พิมพ์</button>
   </div>
 </div>
@@ -108,6 +113,7 @@
     <input id="q" type="search" autocomplete="off" maxlength="100"
            placeholder="RoundId หรือคำอธิบาย" aria-label="ค้นหาด้วย RoundId หรือคำอธิบาย">
     <button type="submit">ค้นหา</button>
+    <button id="btnExportRounds" class="secondary" type="button" disabled>Export CSV</button>
   </form>
   <label class="only-open"><input id="onlyOpen" type="checkbox"> เฉพาะที่ยังไม่เสร็จ</label>
   <p id="hint" class="hint"></p>
@@ -134,7 +140,7 @@
   "use strict";
   const STATUS_TEXT = { open: "ยังไม่เสร็จ", done: "เสร็จแล้ว", empty: "ไม่มี Line" };
 
-  // ตัวเลือก "สถานะ" ตอนพิมพ์ — ตัวแรกคือค่าเริ่มต้น
+  // ตัวเลือก "สถานะ" ตอนพิมพ์และ Export CSV — ตัวแรกคือค่าเริ่มต้น
   const PRINT_FILTERS = {
     all:     { label: "ทั้งหมด",   matches: () => true },
     counted: { label: "นับแล้ว",   matches: (line) => line.counted },
@@ -198,6 +204,7 @@
     history.replaceState(null, "", pageUrl({ q, open }));
     $("rounds").innerHTML = "";
     $("hint").textContent = "";
+    $("btnExportRounds").disabled = true;         // ระหว่างค้นหายังไม่มีข้อมูลให้ Export
 
     const { rows, top } = isDemo ? demoStatuses(q, open) : await fetchStatuses(q, open);
     if (thisSearch !== latestSearch) return;      // มีการค้นใหม่กว่านี้แล้ว ทิ้งผลเก่า
@@ -207,6 +214,8 @@
       : '<tr><td colspan="4" class="empty">ไม่พบรายการ</td></tr>';
     $("hint").textContent = rows.length + " รายการ — กดที่ RoundId เพื่อดู Item และ Location" +
       (rows.length >= top ? " (แสดง " + top + " รายการล่าสุด)" : "");
+    $("btnExportRounds").onclick = () => exportRounds(rows);
+    $("btnExportRounds").disabled = !rows.length;
     setMessage(isDemo ? "ข้อมูลตัวอย่าง" : "อัปเดต " + formatDate(new Date()));
   }
 
@@ -248,6 +257,7 @@
     $("printStatus").onchange = () => showPrintTable(round.lines);
     showPrintTable(round.lines);
     $("btnPrint").onclick = () => window.print();
+    $("btnExportLines").onclick = () => exportLines(round);
     $("withOnHand").onchange = applyOnHandChoice;
     applyOnHandChoice();
     $("printTools").hidden = !round.lines.length;
@@ -338,6 +348,55 @@
     const subtotal = '<tr class="subtotal"><td></td><td>Sub Total</td><td class="qty">' +
       esc(formatQty(sumOnHand(locations))) + "</td></tr>";
     return "<tbody>" + rows.join("") + subtotal + "</tbody>";
+  }
+
+  // ---------- Export CSV: 1 แถว = 1 record ไม่จัดกลุ่ม ไม่มียอดรวม ----------
+  // หน้ารายการ: 1 แถว = 1 ใบ ตามที่แสดงอยู่บนจอ
+  function exportRounds(rounds) {
+    const header = ["RoundId", "สถานะ", "ค้าง (Line)", "ทั้งหมด (Line)", "เวลาสร้าง", "คำอธิบาย"];
+    const records = rounds.map((r) =>
+      [r.roundId, STATUS_TEXT[r.status], r.openLines, r.totalLines, csvDate(r.createdOn), r.description]);
+    downloadCsv("recheck-rounds.csv", [header, ...records]);
+  }
+
+  // หน้า detail: 1 แถว = 1 Line (Item + Location ซ้ำกันก็ไม่รวม) ตาม "สถานะ" และ "รวม OnHand" ที่เลือกไว้
+  function exportLines(round) {
+    const status = $("printStatus").value;
+    const { label, matches } = PRINT_FILTERS[status];
+    const withOnHand = $("withOnHand").checked;
+
+    const header = ["RoundId", "Item", "Location", "สถานะ"];
+    if (withOnHand) header.push("OnHand");
+
+    const records = round.lines.filter(matches).map((line) => {
+      const record = [round.roundId, line.item, line.location, line.counted ? "นับแล้ว" : "ยังไม่นับ"];
+      if (withOnHand) record.push(line.onHand);
+      return record;
+    });
+
+    // ใส่สถานะในชื่อไฟล์เมื่อ Export แค่บางส่วน กันคนเข้าใจว่าเป็นใบเต็ม
+    const fileName = round.roundId + (status === "all" ? "" : "-" + label) + ".csv";
+    downloadCsv(fileName, [header, ...records]);
+  }
+
+  // "2026-10-06 09:05:00" (เวลาเครื่อง) — Excel อ่านเป็นวันที่ได้โดยไม่สลับวันกับเดือน
+  function csvDate(value) {
+    return value ? new Date(value).toLocaleString("sv-SE") : "";
+  }
+
+  // ครอบด้วย " ทุกช่อง เผื่อในข้อความมี , หรือขึ้นบรรทัดใหม่
+  function csvCell(value) {
+    return '"' + String(value ?? "").replace(/"/g, '""') + '"';
+  }
+
+  function downloadCsv(fileName, rows) {
+    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const BOM = "\uFEFF";                         // ไม่มีตัวนี้ Excel จะอ่านภาษาไทยเพี้ยน
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([BOM + csv], { type: "text/csv;charset=utf-8" }));
+    link.download = fileName;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);   // รอให้เบราว์เซอร์เริ่มดาวน์โหลดก่อน
   }
 
   // ---------- เรียก API ----------
